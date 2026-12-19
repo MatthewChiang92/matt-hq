@@ -11,6 +11,7 @@ import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { OfficeEvent } from "../src/data/source";
 import { handleHook } from "./hooks";
+import type { Jarvis } from "./jarvis";
 import { handleMcp } from "./mcp";
 import type { ProjectRuntime } from "./project";
 import type { Projects } from "./projects";
@@ -43,6 +44,7 @@ function readBody(req: IncomingMessage, limit = 256 * 1024): Promise<string> {
 
 interface Options {
   projects: Projects;
+  jarvis: Jarvis;
   port: number;
   browserToken: string;
   distDir: string | null;
@@ -175,6 +177,10 @@ export function startHttp(o: Options) {
           }
           return;
         }
+        if (msg.cmd === "watchJarvis") return args[0] === true ? await o.jarvis.watch(sendEvent) : o.jarvis.unwatch(sendEvent);
+        if (msg.cmd === "refreshJarvis") return o.jarvis.refresh();
+        if (msg.cmd === "addTodo") return o.jarvis.addTodo(arg, String(args[1] ?? ""));
+        if (msg.cmd === "setTodo") return o.jarvis.setTodo(arg, String(args[1] ?? ""), String(args[2] ?? ""));
         const fn = msg.cmd ? current?.commands[msg.cmd] : undefined;
         if (!fn) return log.warn("unknown command", msg.cmd);
         await fn(...args);
@@ -185,6 +191,7 @@ export function startHttp(o: Options) {
     ws.on("close", () => {
       unsub();
       offProjects();
+      o.jarvis.unwatch(sendEvent);
     });
   }
 

@@ -3,6 +3,7 @@
 What HQ does behind the office: where agents work, how they talk, what reaches GitHub, and what HQ saves. New here? Start with the [getting-started guide](getting-started.md).
 
 - [Projects](#projects)
+- [Jarvis](#jarvis)
 - [The team](#the-team)
 - [Workspaces and sessions](#workspaces-and-sessions)
 - [Messages between agents](#messages-between-agents)
@@ -22,13 +23,33 @@ What HQ does behind the office: where agents work, how they talk, what reaches G
 
 One HQ runs every project you've added. The list is saved in `~/.matthq/projects.json`, and each project starts when HQ starts.
 
-- **Home** shows every project at a glance: each agent's state and task, your running T3 Code chats, open PRs and what's waiting on you. It opens when HQ starts with two or more projects (a link to one project skips it). Open it any time with the logo or **All projects** in the project menu; click a card to go into that project. It fits a phone screen.
+- **Home is Jarvis:** every repo on your machine, in HQ or not. See [Jarvis](#jarvis). It opens when HQ starts (a link to one project skips it). Open it any time with the logo or **All projects** in the project menu.
 - **Switch** from the project menu at the left of the top bar. A yellow badge on it counts what other projects are waiting on you.
 - **Add** with **+ Add project** in that menu: pick a repo from `~/code` (or `HQ_PROJECTS_DIR`), or type any path. A new project opens on the welcome screen.
 - **Remove** in Settings → Project. Stop its agents first. Its repo, agent folders and sandboxes are kept.
 - **T3 Code:** if you use T3 Code, each project lists your T3 Code chats in that repo under the team (running ones first, then ones from the last 3 days), with their PRs. Click one to see its status: branch, PRs, whether it's waiting on you and its latest messages, with a button to open it in T3 Code. A chat waiting for your answer counts in Action items. HQ reads them with `t3 thread list` every 15 seconds and never changes them.
 - **Send to T3 Code:** an unassigned to-do task on a board has a **Send to T3 Code** button. It starts a T3 Code chat with the task's details in a new worktree off the default branch (branch `t3/<task id>`, same model as the project's newest chat), moves the task to Doing and links the chat on its card. The chat is asked to title its PR `[<task id>] …`, so HQ moves the task to Review and Done with the PR.
 - Each project has its own team, plan, PRs, sandboxes and tmux sessions. Agents in one project keep working while you look at another. Two projects can't share a project id (it names their sandboxes and folders).
+
+## Jarvis
+
+Jarvis shows every git repo in `~/code` (or `HQ_PROJECTS_DIR`) plus every project in HQ: what's been done, what's next and what needs you. It only reads your repos; it never fetches, commits or changes anything in them.
+
+- **The dial** counts what needs you now: a chat or agent waiting for your answer, a T3 Code chat that failed in the last 3 days, CI failing on a default branch, or a background job that failed. It says **All clear** only when nothing needs you, none of your PRs needs fixing, and everything was read without an error in the last 10 minutes. If something couldn't be read, it says **Not sure** and **Needs you** names it.
+- **The map** has a slice for each project with something going on, with its PRs, CI, chats and agents as marks. The ticks on the edge are commits per day. Hover a mark to see it, click to keep it open.
+- **Projects** lists every repo, newest activity first, with the last thing done and the next thing to do. Click one for both lists.
+  - **Done:** merged PRs, commits on the default branch, commits on your current branch that aren't merged yet, and to-dos you ticked.
+  - **To do:** what needs you, to-dos you typed, your open PRs, unfinished board tasks, uncommitted and unpushed work, open issues, and unticked boxes in checklist files at the top of the repo (such as `TODO.md`).
+- **This Mac** lists your own background jobs (launchd) and T3 Code chats that don't belong to one repo.
+
+| Source | Read with | How often |
+| --- | --- | --- |
+| Commits, branch, uncommitted files, checklists | `git` | 1 minute |
+| PRs, CI, issues | `gh`, one request for all repos | 2 minutes |
+| T3 Code chats | `t3 thread list` | 90 seconds |
+| Background jobs | `launchctl` | 1 minute |
+
+It reads only while Jarvis is open in a visible tab. The time at the top is the oldest of those reads; the button beside it reads everything again. Local work is only as new as your last `git fetch`.
 
 ## The team
 
@@ -144,6 +165,7 @@ HQ never stores key values and never reads your env files.
 | `.matthq/plan.json` (in your repo) | Boards and tasks | Yes |
 | `docs/plan.md` (in your repo) | A readable copy of the plan, if **Settings → Project → Export plan** is on | Yes |
 | `~/.matthq/projects.json` | The projects in HQ | No, it's on your machine only |
+| `~/.matthq/todos.json` | To-dos you typed in Jarvis | No, it's on your machine only |
 | `~/.matthq/<project>/` | Agents' folders, app variables, action items and HQ's own records | No, it's outside your repo, on your machine only |
 
 **Remove a project:** delete each agent in Settings → Team (this removes its sandbox and, if you choose, its folder), then **Settings → Project → Remove project**, then delete `~/.matthq/<project>`.

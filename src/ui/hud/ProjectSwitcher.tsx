@@ -36,7 +36,7 @@ export function ProjectSwitcher() {
               ui.openHome();
             }}
           >
-            All projects
+            Jarvis: every project
           </button>
           {projects.map((p) => (
             <button

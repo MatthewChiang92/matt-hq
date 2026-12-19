@@ -7,6 +7,7 @@ import type { OfficeDataSource, OfficeEvent } from "../source";
 export function createWsSource(token: string, project: string | null): OfficeDataSource {
   let ws: WebSocket | null = null;
   const queue: string[] = [];
+  let watching = false; // HQ forgets this when the connection drops, so every new one says it again
 
   const send = (cmd: string, ...args: unknown[]) => {
     const msg = JSON.stringify({ cmd, args });
@@ -36,6 +37,7 @@ export function createWsSource(token: string, project: string | null): OfficeDat
           retry = 0;
           ws = sock;
           onStatus?.("open");
+          if (watching) send("watchJarvis", true);
           while (queue.length) sock.send(queue.shift() as string);
         };
         sock.onmessage = (m) => {
@@ -112,6 +114,13 @@ export function createWsSource(token: string, project: string | null): OfficeDat
     selectProject: (id) => send("selectProject", id),
     addProject: (path) => send("addProject", path),
     removeProject: (id) => send("removeProject", id),
+    watchJarvis: (on) => {
+      watching = on;
+      if (ws?.readyState === WebSocket.OPEN) send("watchJarvis", on);
+    },
+    refreshJarvis: () => send("refreshJarvis"),
+    addTodo: (path, text) => send("addTodo", path, text),
+    setTodo: (path, id, state) => send("setTodo", path, id, state),
   };
   return source;
 }

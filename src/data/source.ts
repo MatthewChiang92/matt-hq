@@ -1,3 +1,4 @@
+import type { JarvisStatus } from "./jarvis";
 import type { StackConfig } from "./stack";
 import type {
   AccessDecision,
@@ -56,6 +57,8 @@ export type OfficeEvent =
   | { type: "t3.detail"; id: string; detail: T3ThreadDetail | null }
   // HQ-wide, not about one project:
   | { type: "projects"; projects: ProjectSummary[]; candidates: ProjectCandidate[] }
+  /** Every project on this machine, in HQ or not. Sent while this browser watches (see watchJarvis). */
+  | { type: "jarvis"; status: JarvisStatus }
   /** The project this browser now shows (null: none in HQ yet). Its snapshot follows. */
   | { type: "project.selected"; id: string | null }
   | { type: "project.error"; text: string };
@@ -159,6 +162,13 @@ export interface OfficeDataSource {
   addProject(path: string): void;
   /** Takes a project out of HQ. Its repo, folders and sandboxes are kept. Refused while its agents run. */
   removeProject(id: string): void;
+
+  // Jarvis: every project on this machine
+  /** Starts or stops `jarvis` events for this browser. HQ only reads the projects while someone watches. */
+  watchJarvis(on: boolean): void;
+  refreshJarvis(): void;
+  addTodo(path: string, text: string): void;
+  setTodo(path: string, id: string, state: "open" | "done" | "removed"): void;
 
   /** Finishes first-run setup: saves the project's team and review tool. */
   completeWelcome(input: WelcomeInput): void;

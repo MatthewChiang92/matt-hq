@@ -2,6 +2,7 @@ import { agentPalette } from "../../theme/tokens";
 import type { OfficeDataSource, OfficeEvent, SimSpeed } from "../source";
 import { stackDomains } from "../stack";
 import { HOST_TERMINAL, type AccessRequest, AgentConfig, AgentPatch, Board, NewAgentInput, ProjectConfig, SandboxSettings, WorkflowPatch } from "../types";
+import { mockJarvis } from "./jarvis";
 import { defaultPresetId, presets, type Preset } from "./presets";
 import { Simulation } from "./simulation";
 import * as T from "./terminalScripts";
@@ -19,6 +20,8 @@ export function createMockSource(): OfficeDataSource {
   let timers: number[] = [];
   let last = 0;
   let inputBuf = new Map<string, string>();
+  const jarvis = mockJarvis();
+  const sendJarvis = () => listener?.({ type: "jarvis", status: structuredClone(jarvis) });
 
   function findPreset(id: string): Preset {
     return presets.find((p) => p.id === id) ?? presets[0];
@@ -479,6 +482,21 @@ export function createMockSource(): OfficeDataSource {
     selectProject() {},
     addProject() {},
     removeProject() {},
+
+    watchJarvis(on) {
+      if (on) sendJarvis();
+    },
+    refreshJarvis: sendJarvis,
+    addTodo(path, text) {
+      jarvis.repos.find((r) => r.path === path)?.todos.push({ id: crypto.randomUUID(), text, at: new Date().toISOString(), doneAt: null });
+      sendJarvis();
+    },
+    setTodo(path, id, state) {
+      const r = jarvis.repos.find((x) => x.path === path);
+      if (!r) return;
+      r.todos = r.todos.filter((t) => t.id !== id || state !== "removed").map((t) => (t.id === id ? { ...t, doneAt: state === "done" ? new Date().toISOString() : null } : t));
+      sendJarvis();
+    },
 
     updateStack(stack) {
       if (stack) world.snap.config.stack = structuredClone(stack);

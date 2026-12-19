@@ -12,11 +12,10 @@ import { hqHome } from "./paths";
 import { projectId, startProject, type ProjectRuntime } from "./project";
 import { detectRepo } from "./repo";
 
-const T3_DONE = new Set(["completed", "failed", "interrupted", "cancelled", "idle"]);
 const HQ_BUDGET = 1200; // GraphQL points per hour HQ may use across all projects; the rest of the 5,000 is left for the agents' gh commands
 
 /** Where "Add project" looks for repos. */
-const projectsDir = () => process.env.HQ_PROJECTS_DIR ?? join(homedir(), "code");
+export const projectsDir = () => process.env.HQ_PROJECTS_DIR ?? join(homedir(), "code");
 
 type ProjectsEvent = Extract<OfficeEvent, { type: "projects" }>;
 
@@ -28,6 +27,8 @@ export class Projects {
   private last = "";
   private timer: NodeJS.Timeout | null = null;
   private readonly file = join(hqHome(), "projects.json");
+  /** Anything changed in any project (Jarvis shows more than the summaries do). */
+  onHubEvent: () => void = () => {};
 
   constructor(private port: number) {}
 
@@ -56,7 +57,11 @@ export class Projects {
     try {
       const rt = await startProject(repo, this.port, () => HQ_BUDGET / Math.max(1, this.runtimes.size));
       this.runtimes.set(id, rt);
-      rt.hub.subscribe((e) => e.type !== "terminal.output" && this.changed());
+      rt.hub.subscribe((e) => {
+        if (e.type === "terminal.output") return;
+        this.changed();
+        this.onHubEvent();
+      });
       if (save) {
         this.save();
         this.refreshCandidates();
@@ -89,23 +94,12 @@ export class Projects {
     return [...this.runtimes.values()]
       .map((rt) => {
         const s = rt.hub.snap;
-        const doing = (a: (typeof s.agents)[number]) => {
-          if (a.state === "needs-input") return a.note;
-          const task = a.currentTaskId ? s.tasks.find((t) => t.id === a.currentTaskId) : null;
-          return task ? `${task.id} ${task.title}` : null;
-        };
         return {
           id: rt.id,
           name: s.config.project.name,
           path: rt.hub.repo.root,
           running: s.agents.filter((a) => a.session.state === "running").length,
           attention: selectAttention(s).total,
-          agents: s.config.team.flatMap((c) => {
-            const a = s.agents.find((x) => x.agentId === c.id);
-            return a ? [{ id: c.id, name: c.name, color: c.color, lead: c.isLead, state: a.state, on: a.session.state === "running", doing: doing(a) }] : [];
-          }),
-          t3: (s.t3Threads ?? []).filter((t) => !T3_DONE.has(t.status)).map(({ id, title, status, link }) => ({ id, title, status, link })),
-          openPrs: s.pullRequests.filter((p) => !p.merged && !p.closed).length,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));

@@ -10,7 +10,6 @@ const title = "px-1 text-[13px] font-semibold uppercase tracking-[0.12em] text-c
 export function PhoneProject() {
   const snap = useOffice((s) => s.snap);
   const drawer = useUi((s) => s.drawer);
-  const live = useOffice((s) => s.live);
   const now = useNow(1000);
   if (!snap) return null;
   const team = selectTeam(snap);
@@ -22,11 +21,9 @@ export function PhoneProject() {
   return (
     <div className="phone-page scroll-thin fixed inset-0 flex flex-col gap-3 overflow-y-auto bg-navy px-3 pb-6 pt-2.5">
       <header className="panel flex h-[50px] shrink-0 items-center gap-2 px-2">
-        {live && (
-          <button className="btn px-2.5 text-[18px] leading-none" aria-label="All projects" onClick={() => ui.openHome()}>
-            ‹
-          </button>
-        )}
+        <button className="btn px-2.5 text-[18px] leading-none" aria-label="Jarvis" onClick={() => ui.openHome()}>
+          ‹
+        </button>
         <b className="min-w-0 flex-1 truncate text-[20px]">{snap.config.project.name}</b>
         {stopped.length > 0 && (
           <button className="btn shrink-0 text-[14px]" onClick={() => stopped.forEach((a) => officeActions.startAgent(a.agentId))}>

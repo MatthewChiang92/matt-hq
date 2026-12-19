@@ -9,7 +9,7 @@ import { ConnectionBanner } from "./ui/hud/ConnectionBanner";
 import { SetupChecklist } from "./ui/setup/SetupChecklist";
 import { WelcomeModal } from "./ui/setup/WelcomeModal";
 import { AddProjectModal } from "./ui/setup/AddProjectModal";
-import { HomePage } from "./ui/hud/HomePage";
+import { JarvisPage } from "./ui/jarvis/JarvisPage";
 import { PhoneProject } from "./ui/hud/PhoneProject";
 import { useIsPhone } from "./ui/kit";
 import { TeamPanel } from "./ui/hud/TeamPanel";
@@ -27,9 +27,10 @@ function useKeyboard() {
         if (e.key === "Escape" && el.closest(".xterm")) el.blur();
         return;
       }
-      const { settings, drawer, setupOpen, homeOpen, t3Open } = useUi.getState();
+      const { settings, drawer, setupOpen, homeOpen, addProjectOpen, t3Open } = useUi.getState();
+      if (e.key === "Escape" && addProjectOpen) return ui.closeAddProject();
       if (homeOpen) {
-        if (e.key === "Escape" && useOffice.getState().projectId) ui.closeHome();
+        if (e.key === "Escape" && useOffice.getState().snap) ui.closeHome();
         return;
       }
       if (e.key === "Escape") {
@@ -79,7 +80,7 @@ export function App() {
   const welcome = useOffice((s) => s.live && !!s.snap?.welcome);
   const noProjects = useOffice((s) => s.projects !== null && s.projectId === null);
   const addProjectOpen = useUi((s) => s.addProjectOpen);
-  const home = useUi((s) => s.homeOpen) && !noProjects;
+  const home = useUi((s) => s.homeOpen) || noProjects;
 
   const phone = useIsPhone();
 
@@ -97,8 +98,8 @@ export function App() {
             {welcome && <WelcomeModal />}
           </>
         )}
-        {home && <HomePage />}
-        {(noProjects || addProjectOpen) && <AddProjectModal required={noProjects} />}
+        {home && <JarvisPage />}
+        {addProjectOpen && <AddProjectModal />}
       </>
     );
 
@@ -115,12 +116,12 @@ export function App() {
           <DebugPanel />
           <SettingsModal />
           <T3ChatModal />
-          {welcome ? <WelcomeModal /> : setupOpen && <SetupChecklist />}
+          {!home && (welcome ? <WelcomeModal /> : setupOpen && <SetupChecklist />)}
           <Tooltip />
         </>
       )}
-      {home && <HomePage />}
-      {(noProjects || addProjectOpen) && <AddProjectModal required={noProjects} />}
+      {home && <JarvisPage />}
+      {addProjectOpen && <AddProjectModal />}
     </>
   );
 }

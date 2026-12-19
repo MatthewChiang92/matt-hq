@@ -20,6 +20,7 @@ pnpm dev:hq                                # the real HQ server + UI, with hot r
 | `pnpm hq` | Builds the UI, then runs HQ like a release (`--repo <path>` adds a project, `--port 7420`) |
 | `pnpm build` | Type-checks, builds the UI to `dist/` and the server to `dist-server/` |
 | `pnpm typecheck` | Type-check only |
+| `npx tsx scripts/jarvis-test.ts` | Tests for Jarvis: its rules, map layout and readers |
 | `npm pack` | Builds the tarball the CI smoke test installs |
 
 Start HQ with `HQ_DEBUG=1` to log why a queued message is waiting.
@@ -31,7 +32,7 @@ src/
   data/      Types, the OfficeDataSource interface, fake (data/mock) and real (data/ws) data
   store/     Zustand stores; the only code that talks to the data source
   office/    The PixiJS pixel office: layout, sprites, agents, belt
-  ui/        Top bar, team panel, activity, drawers, settings, setup checklist, welcome
+  ui/        Top bar, team panel, activity, drawers, settings, setup checklist, welcome; `jarvis/` is the home page
 server/      Local HQ server: setup checks, workspaces, sessions (tmux, or HQ-run on Windows), sbx, hooks, Team MCP, GitHub
 bin/         The matt-hq command
 docs/        User guides, and the product spec (matthq-context.md)

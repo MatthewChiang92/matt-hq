@@ -13,7 +13,7 @@ const MAX = 8;
 // A project without a default model needs one named: the project's newest chat's, else this.
 const FALLBACK = { provider: "claudeAgent", model: "claude-opus-5-5" };
 
-interface RawThread {
+export interface RawThread {
   threadId: string;
   title: string;
   status: string;
@@ -22,19 +22,40 @@ interface RawThread {
   link: string;
   settled: boolean;
   snoozed: boolean;
+  /** Waiting for you. Status "waiting" alone can also mean waiting for its own subagents. */
+  waitingForInput: boolean;
   updatedAt: string;
   pullRequests?: { number: number; url: string; state: string }[];
 }
 
+/** In HQ, "waiting" always means waiting for you. */
 const toThread = (t: RawThread): T3Thread => ({
   id: t.threadId,
   title: t.title,
-  status: t.status,
+  status: t.waitingForInput ? "waiting" : t.status === "waiting" ? "running" : t.status,
   model: t.model,
   link: t.link,
   updatedAt: t.updatedAt,
   pullRequests: (t.pullRequests ?? []).map((p) => ({ number: p.number, url: p.url, state: p.state })),
 });
+
+/** Every chat T3 Code has for the project at `path`. Throws when T3 Code can't answer. */
+export async function listThreads(path: string): Promise<RawThread[]> {
+  const r = await run("t3", ["thread", "list", "--project", path, "--json"], { timeoutMs: 20_000 });
+  if (r.ok) return JSON.parse(r.stdout) as RawThread[];
+  if (r.stderr.includes("No T3 Code project matches")) return [];
+  throw new Error(r.stderr.trim().split("\n")[0] || "T3 Code didn't answer");
+}
+
+/** Chats still going, waiting on you or finished in the last few days; active ones first. */
+export function currentThreads(raw: RawThread[]): T3Thread[] {
+  const now = Date.now();
+  return raw
+    .filter((t) => !t.settled && !t.snoozed)
+    .map(toThread)
+    .filter((t) => ACTIVE.has(t.status) || now - Date.parse(t.updatedAt) < RECENT_MS)
+    .sort((a, b) => Number(ACTIVE.has(b.status)) - Number(ACTIVE.has(a.status)) || b.updatedAt.localeCompare(a.updatedAt));
+}
 
 export class T3Threads {
   private timer: NodeJS.Timeout | null = null;
@@ -90,25 +111,19 @@ export class T3Threads {
       messages: { role: string; text: string }[];
     };
     return {
-      ...toThread(thread),
+      ...toThread({ ...thread, waitingForInput: thread.pendingRequestCount > 0 }),
       branch: thread.branch,
       pending: thread.pendingRequestCount,
       messages: messages.map((m) => ({ role: m.role, text: m.text.slice(0, 4000) })),
     };
   }
 
-  private async list(): Promise<RawThread[]> {
-    const r = await run("t3", ["thread", "list", "--project", this.hub.repo.root, "--json"], { timeoutMs: 10_000 });
-    return r.ok ? (JSON.parse(r.stdout) as RawThread[]) : []; // T3 Code isn't installed or running: nothing to show
+  private list(): Promise<RawThread[]> {
+    return listThreads(this.hub.repo.root).catch(() => []); // T3 Code isn't installed or running: nothing to show
   }
 
   private async tick() {
-    const now = Date.now();
-    const threads: T3Thread[] = (await this.list())
-      .filter((t) => !t.settled && !t.snoozed && (ACTIVE.has(t.status) || now - Date.parse(t.updatedAt) < RECENT_MS))
-      .sort((a, b) => Number(ACTIVE.has(b.status)) - Number(ACTIVE.has(a.status)) || b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, MAX)
-      .map(toThread);
+    const threads = currentThreads(await this.list()).slice(0, MAX);
     const json = JSON.stringify(threads);
     if (json === this.last) return;
     this.last = json;
