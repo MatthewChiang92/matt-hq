@@ -1,6 +1,7 @@
 // Read-only GitHub: one GraphQL query (via the user's `gh` login) and pure
 // functions that turn the response into PullRequests with a review state.
 
+import type { GitHubStatus, PrState } from "../src/data/jarvis";
 import type { PullRequest, ReviewState, ReviewTool } from "../src/data/types";
 import { run } from "./lib/exec";
 
@@ -194,4 +195,97 @@ export function toPullRequest(pr: GhPr, tool: ReviewTool, reviewEnabled: boolean
     conflict: pr.mergeable === "CONFLICTING",
     reviewNote: pr.isDraft ? "Draft" : r.note,
   };
+}
+
+// ---------------------------------------------------------------- every repo at once (Jarvis)
+
+type Rollup = { statusCheckRollup: { state: "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED" } | null };
+
+export interface OverviewPr {
+  number: number;
+  title: string;
+  url: string;
+  isDraft: boolean;
+  mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  mergeStateStatus: string;
+  reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
+  updatedAt: string;
+  author: { login: string } | null;
+  commits: { nodes: { commit: Rollup }[] };
+}
+
+interface OverviewRepo {
+  url: string;
+  defaultBranchRef: { name: string; target: Rollup } | null;
+  open: { totalCount: number; nodes: OverviewPr[] };
+  merged: { nodes: { number: number; title: string; url: string; headRefName: string; mergedAt: string }[] };
+  issues: { totalCount: number; nodes: GitHubStatus["issues"] };
+}
+
+const OVERVIEW_FIELDS = `url
+  defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }
+  open: pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { totalCount nodes {
+    number title url isDraft mergeable mergeStateStatus reviewDecision updatedAt author { login }
+    commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  } }
+  merged: pullRequests(states: MERGED, first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title url headRefName mergedAt } }
+  issues(states: OPEN, first: 5, orderBy: { field: UPDATED_AT, direction: DESC }) { totalCount nodes { number title url updatedAt } }`;
+
+function checks(c: Rollup | undefined): GitHubStatus["ci"] {
+  const state = c?.statusCheckRollup?.state;
+  if (!state) return null;
+  return state === "SUCCESS" ? "passing" : state === "FAILURE" || state === "ERROR" ? "failing" : "running";
+}
+
+export function prState(pr: OverviewPr): PrState {
+  const ci = checks(pr.commits.nodes[0]?.commit);
+  if (pr.isDraft) return "draft";
+  if (pr.mergeable === "CONFLICTING") return "conflict";
+  if (ci === "failing") return "failing";
+  if (pr.reviewDecision === "CHANGES_REQUESTED") return "changes";
+  if (ci === "running") return "checking";
+  if (pr.mergeable === "UNKNOWN") return "unknown"; // GitHub is still working it out
+  return pr.mergeStateStatus === "CLEAN" || pr.mergeStateStatus === "HAS_HOOKS" ? "ready" : "blocked";
+}
+
+/** GitHub's answer as one entry per repo: its status, or why GitHub couldn't show it. */
+export function parseOverview(repos: string[], stdout: string): Map<string, GitHubStatus | Error> {
+  const body = JSON.parse(stdout) as {
+    data?: { viewer: { login: string } } & Record<`r${number}`, OverviewRepo | null>;
+    errors?: { message: string; path?: (string | number)[] }[];
+  };
+  const data = body.data;
+  if (!data) throw new Error(body.errors?.[0]?.message ?? "GitHub gave no data");
+  return new Map(
+    repos.map((name, i): [string, GitHubStatus | Error] => {
+      const r = data[`r${i}`];
+      if (!r) return [name, new Error(body.errors?.find((e) => e.path?.[0] === `r${i}`)?.message ?? "No answer")];
+      return [
+        name,
+        {
+          url: r.url,
+          defaultBranch: r.defaultBranchRef?.name ?? "main",
+          ci: checks(r.defaultBranchRef?.target),
+          prs: r.open.nodes.map((p) => ({ number: p.number, title: p.title, url: p.url, mine: p.author?.login === data.viewer.login, state: prState(p), updatedAt: p.updatedAt })),
+          openPrs: r.open.totalCount,
+          merged: r.merged.nodes.map((m) => ({ number: m.number, title: m.title, url: m.url, branch: m.headRefName, at: m.mergedAt })).sort((a, b) => b.at.localeCompare(a.at)),
+          issues: r.issues.nodes,
+          openIssues: r.issues.totalCount,
+        },
+      ];
+    }),
+  );
+}
+
+/** PRs, default-branch checks and issues of every repo ("owner/name"), in one query. */
+export async function fetchOverview(repos: string[]): Promise<Map<string, GitHubStatus | Error>> {
+  if (!repos.length) return new Map();
+  const parts = repos.map((full, i) => {
+    const [owner, name] = full.split("/");
+    return `r${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${OVERVIEW_FIELDS} }`;
+  });
+  const r = await run("gh", ["api", "graphql", "-f", `query=query { viewer { login } ${parts.join("\n")} }`], { timeoutMs: 45_000 });
+  // One unreadable repo makes gh exit 1 with the others' data still in stdout.
+  if (!r.stdout.trim().startsWith("{")) throw new Error(r.stderr.trim().split("\n").pop()?.slice(0, 200) || "gh api failed");
+  return parseOverview(repos, r.stdout);
 }

@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { createMockSource } from "../data/mock/mockSource";
 import type { ConnectionStatus, DataPreset, OfficeDataSource, OfficeEvent, SimSpeed } from "../data/source";
 import { createWsSource } from "../data/ws/wsSource";
+import type { JarvisStatus } from "../data/jarvis";
 import type { StackConfig } from "../data/stack";
 import type { AccessDecision, NewMcpServer, AgentConfig, AgentStatus, OfficeSnapshot, ProjectCandidate, ProjectSummary, RemoveAgentOptions, SetupCheckId, T3ThreadDetail, WelcomeInput, WorkspaceInfo } from "../data/types";
 import { appendTerminal, clearTerminals } from "./terminal";
@@ -33,6 +34,8 @@ interface OfficeState {
   candidates: ProjectCandidate[];
   projectId: string | null;
   projectError: string | null;
+  /** Every project on this machine; null until HQ sends it. */
+  jarvis: JarvisStatus | null;
 }
 
 /**
@@ -100,6 +103,7 @@ export const useOffice = create<OfficeState>(() => ({
   candidates: [],
   projectId: null,
   projectError: null,
+  jarvis: null,
 }));
 
 let eventN = 0;
@@ -149,6 +153,7 @@ function reduce(snap: OfficeSnapshot, e: OfficeEvent): OfficeSnapshot {
     case "projects":
     case "project.selected":
     case "project.error":
+    case "jarvis":
       return snap;
     case "action.updated":
       return { ...snap, actionItems: upsert(snap.actionItems ?? [], e.item, (i) => i.id === e.item.id) };
@@ -163,9 +168,13 @@ function reduce(snap: OfficeSnapshot, e: OfficeEvent): OfficeSnapshot {
 
 function handle(e: OfficeEvent) {
   if (e.type === "projects") {
-    if (useOffice.getState().projects === null && e.projects.length > 1 && !linked) ui.openHome();
+    if (useOffice.getState().projects === null && !linked) {
+      ui.openHome();
+      if (!e.projects.length) ui.openAddProject();
+    }
     return useOffice.setState({ projects: e.projects, candidates: e.candidates });
   }
+  if (e.type === "jarvis") return useOffice.setState({ jarvis: e.status });
   if (e.type === "project.error") return useOffice.setState({ projectError: e.text });
   if (e.type === "project.selected") {
     const prev = useOffice.getState().projectId;
@@ -262,6 +271,10 @@ export const officeActions = {
     source.addProject(path);
   },
   removeProject: (id: string) => source.removeProject(id),
+  watchJarvis: (on: boolean) => source.watchJarvis(on),
+  refreshJarvis: () => source.refreshJarvis(),
+  addTodo: (path: string, text: string) => source.addTodo(path, text),
+  setTodo: (path: string, id: string, state: "open" | "done" | "removed") => source.setTodo(path, id, state),
   updateStack: (stack: StackConfig | null) => source.updateStack(stack),
   resolveActionItem: (id: string, decision: "done" | "dismissed", note?: string) => source.resolveActionItem(id, decision, note),
   refreshMcp: () => source.refreshMcp(),

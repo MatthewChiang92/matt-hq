@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHttp } from "./http";
 import { sessionBackend } from "./backends";
+import { Jarvis } from "./jarvis";
 import { run } from "./lib/exec";
 import { log } from "./lib/log";
 import { ensurePtyHelperExecutable } from "./lib/ptyFix";
@@ -45,6 +46,7 @@ async function main() {
 
   await startHttp({
     projects,
+    jarvis: new Jarvis(projects),
     port,
     browserToken: uiToken,
     distDir: dev ? null : distDir,

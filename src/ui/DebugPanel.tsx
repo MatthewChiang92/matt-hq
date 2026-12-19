@@ -50,6 +50,7 @@ function summary(e: OfficeEvent): string {
     case "t3.updated": return `${e.threads.length} T3 Code chats`;
     case "t3.detail": return e.detail ? `${e.detail.title} ${e.detail.status}` : `${e.id} not shown`;
     case "projects": return `${e.projects.length} projects`;
+    case "jarvis": return `${e.status.repos.length} repos`;
     case "project.selected": return e.id ?? "none";
     case "project.error": return e.text;
   }

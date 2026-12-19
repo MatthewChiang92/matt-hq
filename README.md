@@ -12,7 +12,7 @@ Agents run **Claude Code** or **Codex**. Everything runs on your machine.
 
 ## Why use it
 
-- **All your projects in one place.** Add each repo once. The home page shows every project's agents, T3 Code chats and what's waiting on you; switch between them from there or the top bar; a badge shows when another project is waiting on you. Every project keeps its own team, plan and PRs, and their agents keep working while you look at another one.
+- **All your projects in one place.** The home page, **Jarvis**, shows every repo in `~/code`: what's been done, what's next and what needs you. Add a repo to HQ to give it a team; a badge in the top bar shows when another project is waiting on you. Every project keeps its own team, plan and PRs, and their agents keep working while you look at another one.
 - **A real team, not one chat.** The lead splits the work into small tasks (one task, one branch, one PR) and assigns them. Agents message each other through HQ.
 - **Safe by default.** Each agent works in its own Docker Sandbox, a small VM that can't touch the rest of your computer. Websites are blocked until you allow them.
 - **You stay in charge.** Anything an agent needs from you (a decision, an API key, a blocked website) shows up in **Action items**. HQ never merges for you.
@@ -55,7 +55,7 @@ matt-hq --repo <path>   also add this git repo to HQ and open it
         --version, --help
 ```
 
-`HQ_PROJECTS_DIR` changes where **Add project** looks for repos (default: `~/code`).
+`HQ_PROJECTS_DIR` changes where Jarvis and **Add project** look for repos (default: `~/code`).
 `HQ_URL` lets HQ be opened from another address, for example a Tailscale serve URL (`tailscale serve --bg --https=8443 http://127.0.0.1:7420`, then `HQ_URL=https://<machine>.<tailnet>.ts.net:8443`). Only use an address that's private to you: anyone with the link can run commands on this machine.
 
 HQ's link stays the same across restarts (the token is saved in `~/.matthq/browser-token`; delete that file to get a new link, which also logs out every browser and phone).
